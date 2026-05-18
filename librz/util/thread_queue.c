@@ -137,7 +137,7 @@ RZ_API void rz_th_queue_close_when_empty(RZ_NONNULL RzThreadQueue *queue) {
 
 	while (!rz_list_empty(queue->list)) {
 		// the list is not empty, so we wait for it to be empty.
-		rz_th_cond_timed_wait(queue->empty_cond, queue->data_lock, 100);
+		rz_th_cond_wait(queue->empty_cond, queue->data_lock);
 	}
 
 	// we finally close the queue & notify all awating readers
@@ -248,10 +248,10 @@ end:
  * \param  tail  When true, pops the element from the tail, otherwise from the head
  * \param  data  The data removed from the queue
  *
- * \return On success returns a valid pointer, otherwise NULL
+ * \return True if an element was popped from the queue, false if the queue was closed
  */
 RZ_API bool rz_th_queue_pop(RZ_NONNULL RzThreadQueue *queue, bool tail, RZ_NONNULL RZ_OUT void **data) {
-	rz_return_val_if_fail(queue && data, NULL);
+	rz_return_val_if_fail(queue && data, false);
 
 	bool ret = false;
 	rz_th_lock_enter(queue->reader_lock);
@@ -273,6 +273,9 @@ RZ_API bool rz_th_queue_pop(RZ_NONNULL RzThreadQueue *queue, bool tail, RZ_NONNU
 		*data = rz_list_pop(queue->list);
 	} else {
 		*data = rz_list_pop_head(queue->list);
+	}
+	if (rz_list_empty(queue->list)) {
+		rz_th_cond_signal_all(queue->empty_cond);
 	}
 	ret = true;
 
